@@ -1,5 +1,7 @@
 # CLAUDE.md — Switchboard
 
+@AGENTS.md
+
 ## Project Overview
 
 Switchboard is a Go project.
