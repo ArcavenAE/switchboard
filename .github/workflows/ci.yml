@@ -1,6 +1,6 @@
 # CI + Alpha Release
 # Triggers: push to develop (alpha releases), pull requests to develop or main
-# Builds binaries for all platforms, signs/notarizes, creates pre-release, updates homebrew-tap
+# Builds binaries for all platforms, signs/notarizes, creates pre-release. The tap's own sync updates homebrew-tap.
 name: CI
 
 on:
@@ -383,53 +383,6 @@ jobs:
               gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag
             done
 
-  update-homebrew:
-    name: Update Homebrew Tap (Alpha)
-    needs: [build-binaries, sign-and-notarize, alpha-release]
-    if: needs.alpha-release.result == 'success' && needs.sign-and-notarize.result == 'success'
-    environment: release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
-        with:
-          persist-credentials: false
-
-      - name: Download signed binaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: signed-binaries
-
-      - name: Update Homebrew formula
-        env:
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          TAG="${{ needs.build-binaries.outputs.tag }}"
-          VERSION="${{ needs.build-binaries.outputs.version }}"
-
-          SHA256_ARM64=$(shasum -a 256 switchboard-a-darwin-arm64 | cut -d' ' -f1)
-          SHA256_AMD64=$(shasum -a 256 switchboard-a-darwin-amd64 | cut -d' ' -f1)
-
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/ArcavenAE/homebrew-tap.git" homebrew-tap-repo
-          cd homebrew-tap-repo
-
-          mkdir -p Formula
-          cp ../Formula/switchboard.rb Formula/switchboard.rb
-
-          sed -i "s/VERSION_PLACEHOLDER/$VERSION/g" Formula/switchboard.rb
-          sed -i "s/TAG_PLACEHOLDER/$TAG/g" Formula/switchboard.rb
-          sed -i "s/SHA256_ARM64_PLACEHOLDER/$SHA256_ARM64/g" Formula/switchboard.rb
-          sed -i "s/SHA256_AMD64_PLACEHOLDER/$SHA256_AMD64/g" Formula/switchboard.rb
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/switchboard.rb
-          git diff --cached --quiet || git commit -m "Update switchboard to $VERSION"
-          git push
   attest:
     name: Attest Alpha Release Provenance
     needs: [build-binaries, sign-and-notarize, alpha-release]
